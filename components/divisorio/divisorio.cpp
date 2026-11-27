@@ -498,14 +498,19 @@ void Divisorio::bus_poll_() {
   if (!this->scs_read_(id, REG_PRESENT, 10, d)) return;
   const float real = this->pos_to_angle_(d[0] << 8 | d[1]);
   const bool overload = d[9] & 0x20;
-  const bool lagging = fabsf(real - this->angle_[i]) > this->obstruction_deg_;
-  this->strike_[i] = lagging ? this->strike_[i] + 1 : 0;
+  const float err = fabsf(real - this->angle_[i]);
+  // Carico al tetto (duty >= 85% della coppia max) con il listello fuori posizione: spinge contro qualcosa.
+  // Nelle accelerazioni normali il tetto dura pochi ms e l'errore resta piccolo, quindi non scatta.
+  const float load_pct = fabsf((float) signed_load(d[4] << 8 | d[5])) / 10.0f;
+  const bool pushing = load_pct >= 0.85f * this->max_torque_ / 10.0f && err > 4.0f;
+  const bool lagging = err > this->obstruction_deg_;
+  this->strike_[i] = (lagging || pushing) ? this->strike_[i] + 1 : 0;
   if (overload || this->strike_[i] >= 2) {
     this->scs_write8_(id, REG_TORQUE_EN, 0);  // listello libero: si sposta con un dito
     this->fault_[i] = true;
     this->fault_at_[i] = now;
-    ESP_LOGW(TAG, "Listello %d (ID %d): OSTACOLO (%s, reale %.0f° comandato %.0f°) -> coppia tolta, riprovo fra 30 s",
-             i + 1, id, overload ? "sovraccarico" : "in ritardo", real, this->angle_[i]);
+    ESP_LOGW(TAG, "Listello %d (ID %d): OSTACOLO (%s, reale %.0f° comandato %.0f°, carico %.0f%%) -> coppia tolta, riprovo fra 30 s",
+             i + 1, id, overload ? "sovraccarico" : (pushing ? "spinge al massimo" : "in ritardo"), real, this->angle_[i], load_pct);
   }
 }
 
