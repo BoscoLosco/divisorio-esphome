@@ -1,0 +1,41 @@
+# Copia questo file in /config/esphome/divisorio.yaml: e' l'unico file locale.
+# Tutto il resto (componente + entita') arriva da GitHub a ogni compilazione.
+
+substitutions:
+  name: divisorio
+  friendly_name: Divisorio
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Divisorio Fallback"
+
+captive_portal:
+
+packages:
+  divisorio:
+    url: https://github.com/BoscoLosco/divisorio-esphome
+    ref: main
+    files: [packages/divisorio-hw.yaml]   # oppure packages/divisorio-sim.yaml per la sola simulazione
+    refresh: 0s

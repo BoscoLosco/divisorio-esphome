@@ -1,0 +1,110 @@
+# Pacchetto SIMULAZIONE: nessun servo, solo calcolo + vista 3D.
+
+web_server:
+  port: 80
+  version: 3
+
+external_components:
+  - source: github://BoscoLosco/divisorio-esphome@main
+    components: [divisorio]
+    refresh: 0s
+
+divisorio:
+  id: listelli
+  num_slats: 24
+  simulate: true       # false quando arriva la scheda Waveshare con i servo
+  max_speed: 60        # gradi/s, simile al servo reale
+  update_hz: 50
+
+# ------------------------------------------------ entità per Home Assistant
+select:
+  - platform: template
+    name: "Modalità"
+    id: modalita
+    icon: mdi:blinds-vertical
+    options: ["Chiuso", "Aperto", "Onda", "Onda viaggiante", "Manuale"]
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(listelli).get_mode_name());
+    set_action:
+      - lambda: id(listelli).set_mode_by_name(x);
+
+  - platform: template
+    name: "Effetto benvenuto"
+    id: effetto_benvenuto
+    icon: mdi:hand-wave-outline
+    options: ["Da sinistra", "Dal centro", "Dai lati", "Domino", "Respiro", "Casuale"]
+    update_interval: 2s
+    lambda: |-
+      return std::string(id(listelli).get_welcome_fx_name());
+    set_action:
+      - lambda: id(listelli).set_welcome_fx_by_name(x);
+
+number:
+  - platform: template
+    name: "Velocità onda"
+    icon: mdi:waves
+    min_value: 1
+    max_value: 30
+    step: 1
+    unit_of_measurement: "onde/min"
+    update_interval: 2s
+    lambda: return id(listelli).get_speed();
+    set_action:
+      - lambda: id(listelli).set_speed(x);
+  - platform: template
+    name: "Ampiezza onda"
+    icon: mdi:sine-wave
+    min_value: 0
+    max_value: 100
+    step: 5
+    unit_of_measurement: "%"
+    update_interval: 2s
+    lambda: return id(listelli).get_amplitude();
+    set_action:
+      - lambda: id(listelli).set_amplitude(x);
+  - platform: template
+    name: "Angolo manuale"
+    icon: mdi:angle-acute
+    min_value: 0
+    max_value: 90
+    step: 1
+    unit_of_measurement: "°"
+    update_interval: 2s
+    lambda: return id(listelli).get_manual_angle();
+    set_action:
+      - lambda: id(listelli).set_manual_angle(x);
+
+button:
+  - platform: template
+    name: "Benvenuto"
+    icon: mdi:hand-wave
+    on_press:
+      - lambda: id(listelli).trigger_welcome();
+  - platform: template
+    name: "Stop listelli"
+    icon: mdi:stop-circle
+    on_press:
+      - lambda: id(listelli).stop_all();
+
+# ------------------------------------------------ LED simulato (solo per la prova)
+# Nel progetto vero la strip la pilota il Gledopto via Zigbee: questa luce serve
+# solo a provare le scene di Home Assistant sulla pagina 3D.
+output:
+  - { platform: template, id: led_r,  type: float, write_action: [ lambda: "id(listelli).set_led_channel(0, state);" ] }
+  - { platform: template, id: led_g,  type: float, write_action: [ lambda: "id(listelli).set_led_channel(1, state);" ] }
+  - { platform: template, id: led_b,  type: float, write_action: [ lambda: "id(listelli).set_led_channel(2, state);" ] }
+  - { platform: template, id: led_cw, type: float, write_action: [ lambda: "id(listelli).set_led_channel(3, state);" ] }
+  - { platform: template, id: led_ww, type: float, write_action: [ lambda: "id(listelli).set_led_channel(4, state);" ] }
+
+light:
+  - platform: rgbww
+    name: "LED divisorio (simulato)"
+    red: led_r
+    green: led_g
+    blue: led_b
+    cold_white: led_cw
+    warm_white: led_ww
+    cold_white_color_temperature: 6500 K
+    warm_white_color_temperature: 2700 K
+    color_interlock: true

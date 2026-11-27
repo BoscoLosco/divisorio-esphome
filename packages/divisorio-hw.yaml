@@ -1,0 +1,215 @@
+# Pacchetto HARDWARE: bus servo SCS0009 sulla Waveshare Bus Servo Driver HAT (A)
+# Deviatore SW1 su ESP32: GPIO19 = TX bus, GPIO18 = RX bus.
+# Si include dal YAML locale con "packages:" (vedi esempi/divisorio.yaml).
+
+web_server:
+  port: 80
+  version: 3
+
+external_components:
+  - source: github://BoscoLosco/divisorio-esphome@main
+    components: [divisorio]
+    refresh: 0s
+
+uart:
+  id: bus_servo
+  tx_pin: GPIO19        # schema HAT (A): SW1 in posizione ESP32 -> IO19 = Bus_TXD
+  rx_pin: GPIO18        #                                         IO18 = Bus_RXD
+  baud_rate: 1000000    # default SCS0009
+  rx_buffer_size: 512
+
+divisorio:
+  id: listelli
+  uart_id: bus_servo
+  num_slats: 24
+  simulate: false
+  max_speed: 60             # gradi/s
+  update_hz: 50
+  first_id: 1               # listello 1 = servo ID 1 ... listello 24 = ID 24
+  zero_position: 358        # posizione servo a 0 gradi: si tara da montato
+  degrees_per_step: 0.293   # da misurare a banco (vedi README)
+  invert: false
+  max_torque: 300           # per mille: 30% della coppia, scritto nei servo con "Applica protezioni"
+  obstruction_degrees: 15   # listello in ritardo di oltre 15 gradi = ostacolo
+
+# ------------------------------------------------ entità per Home Assistant
+select:
+  - platform: template
+    name: "Modalità"
+    id: modalita
+    icon: mdi:blinds-vertical
+    options: ["Chiuso", "Aperto", "Onda", "Onda viaggiante", "Manuale"]
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(listelli).get_mode_name());
+    set_action:
+      - lambda: id(listelli).set_mode_by_name(x);
+
+  - platform: template
+    name: "Effetto benvenuto"
+    id: effetto_benvenuto
+    icon: mdi:hand-wave-outline
+    options: ["Da sinistra", "Dal centro", "Dai lati", "Domino", "Respiro", "Casuale"]
+    update_interval: 2s
+    lambda: |-
+      return std::string(id(listelli).get_welcome_fx_name());
+    set_action:
+      - lambda: id(listelli).set_welcome_fx_by_name(x);
+
+number:
+  - platform: template
+    name: "Velocità onda"
+    icon: mdi:waves
+    min_value: 1
+    max_value: 30
+    step: 1
+    unit_of_measurement: "onde/min"
+    update_interval: 2s
+    lambda: return id(listelli).get_speed();
+    set_action:
+      - lambda: id(listelli).set_speed(x);
+  - platform: template
+    name: "Ampiezza onda"
+    icon: mdi:sine-wave
+    min_value: 0
+    max_value: 100
+    step: 5
+    unit_of_measurement: "%"
+    update_interval: 2s
+    lambda: return id(listelli).get_amplitude();
+    set_action:
+      - lambda: id(listelli).set_amplitude(x);
+  - platform: template
+    name: "Angolo manuale"
+    icon: mdi:angle-acute
+    min_value: 0
+    max_value: 90
+    step: 1
+    unit_of_measurement: "°"
+    update_interval: 2s
+    lambda: return id(listelli).get_manual_angle();
+    set_action:
+      - lambda: id(listelli).set_manual_angle(x);
+
+# ------------------------------------------------ messa in servizio / banco
+  - platform: template
+    name: "Servo diagnostica"
+    id: servo_diag
+    icon: mdi:identifier
+    entity_category: config
+    min_value: 0
+    max_value: 253
+    step: 1
+    initial_value: 1
+    optimistic: true
+    on_value:
+      - lambda: id(listelli).set_diag_id((int) x);
+  - platform: template
+    name: "ID attuale"
+    id: id_vecchio
+    icon: mdi:numeric
+    entity_category: config
+    min_value: 0
+    max_value: 253
+    step: 1
+    initial_value: 1
+    optimistic: true
+  - platform: template
+    name: "ID nuovo"
+    id: id_nuovo
+    icon: mdi:numeric
+    entity_category: config
+    min_value: 1
+    max_value: 253
+    step: 1
+    initial_value: 2
+    optimistic: true
+
+
+button:
+  - platform: template
+    name: "Benvenuto"
+    icon: mdi:hand-wave
+    on_press:
+      - lambda: id(listelli).trigger_welcome();
+  - platform: template
+    name: "Stop listelli"
+    icon: mdi:stop-circle
+    on_press:
+      - lambda: id(listelli).stop_all();
+  - platform: template
+    name: "Scansione bus"
+    icon: mdi:magnify-scan
+    entity_category: config
+    on_press:
+      - lambda: id(listelli).start_scan();
+  - platform: template
+    name: "Scansione completa (tutti i baud)"
+    icon: mdi:magnify-expand
+    entity_category: config
+    on_press:
+      - lambda: id(listelli).start_scan(true);
+  - platform: template
+    name: "Cambia ID"
+    icon: mdi:swap-horizontal
+    entity_category: config
+    on_press:
+      - lambda: id(listelli).change_id((int) id(id_vecchio).state, (int) id(id_nuovo).state);
+  - platform: template
+    name: "Applica protezioni"
+    icon: mdi:shield-check
+    entity_category: config
+    on_press:
+      - lambda: id(listelli).apply_safety_all();
+  - platform: template
+    name: "Servo liberi"
+    icon: mdi:hand-back-left-off
+    on_press:
+      - lambda: id(listelli).release_all();
+
+sensor:
+  - platform: template
+    name: "Servo diag angolo"
+    unit_of_measurement: "°"
+    accuracy_decimals: 1
+    update_interval: 500ms
+    lambda: return id(listelli).diag_angle();
+  - platform: template
+    name: "Servo diag carico"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    update_interval: 500ms
+    lambda: return id(listelli).diag_load();
+  - platform: template
+    name: "Servo diag tensione"
+    unit_of_measurement: "V"
+    device_class: voltage
+    accuracy_decimals: 1
+    update_interval: 2s
+    lambda: return id(listelli).diag_voltage();
+  - platform: template
+    name: "Servo diag temperatura"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: return id(listelli).diag_temperature();
+  - platform: template
+    name: "Servo diag stato"
+    icon: mdi:alert-circle-outline
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: return id(listelli).diag_status();
+  - platform: template
+    name: "Listelli bloccati"
+    icon: mdi:cat
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: return id(listelli).fault_count();
+
+text_sensor:
+  - platform: template
+    name: "Servo trovati"
+    icon: mdi:magnify
+    update_interval: 2s
+    lambda: return id(listelli).found_text();
