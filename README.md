@@ -37,7 +37,8 @@ Il primo flash via USB (porta USB-C della scheda), i successivi via OTA.
 
 ## Messa in servizio (entità in HA o pagina web `http://divisorio.local/`)
 1. **Scansione bus** → *Servo trovati* deve mostrare `1`. Pin dal datasheet: deviatore SW1 su ESP32 → GPIO19 = TX bus, GPIO18 = RX bus. Se resta "nessuno": **Scansione completa (tutti i baud)** e guarda nel log i "byte ricevuti dal bus".
-2. **Assegna gli ID, un servo alla volta sul bus**: *ID attuale* = 1, *ID nuovo* = 2 → **Cambia ID** → etichetta il servo → scollega → prossimo servo (ID nuovo = 3 …). Il servo con ID 1 va lasciato per ultimo.
+2. **Assegnazione automatica ID** (consigliata): metti da parte il servo che deve restare ID 1, imposta *Prossimo ID* = 2 e attiva l'interruttore *Assegnazione automatica ID*. Collega i servo nuovi uno alla volta: ognuno riceve il prossimo ID, le protezioni e fa un movimento di conferma (0 → 30° → 0). Etichettalo e collega il successivo (puoi anche lasciare collegati quelli già fatti). *Ultimo ID assegnato* mostra il numero da scrivere sull'etichetta.
+   In alternativa, a mano: **un servo alla volta sul bus**: *ID attuale* = 1, *ID nuovo* = 2 → **Cambia ID** → etichetta il servo → scollega → prossimo servo (ID nuovo = 3 …). Il servo con ID 1 va lasciato per ultimo.
 3. Con tutti collegati: **Scansione bus**, poi **Applica protezioni** (coppia max 30%, sgancio al 50% per 0,2 s, coppia residua 0). **Spegni e riaccendi i servo** per applicare la coppia max.
 4. Prova: *Modalità* = Manuale, *Angolo manuale* 0 → 90. *Servo diagnostica* = ID da osservare: angolo, carico, tensione, temperatura e stato in tempo reale.
 5. Test gatti: frena un listello (o la squadretta) con le dita. Il servo deve mollare, *Listelli bloccati* va a 1 e nel log compare "OSTACOLO". Dopo 30 s riprova da solo.

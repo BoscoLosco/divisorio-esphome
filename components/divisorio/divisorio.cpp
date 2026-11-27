@@ -261,6 +261,10 @@ void Divisorio::loop() {
       this->scan_step_();
       return;  // durante la scansione il bus e' occupato
     }
+    if (this->auto_id_) {
+      this->auto_id_step_();
+      return;
+    }
     if (this->bus_state_ == BusState::BOOT_WAIT && (int32_t) (now - this->boot_at_) >= 0)
       this->bus_boot_();
   }
@@ -580,24 +584,82 @@ int Divisorio::fault_count() const {
   return c;
 }
 
-void Divisorio::change_id(int old_id, int new_id) {
-  if (old_id < 0 || old_id > 253 || new_id < 0 || new_id > 253 || old_id == new_id) return;
+bool Divisorio::change_id(int old_id, int new_id) {
+  if (old_id < 0 || old_id > 253 || new_id < 0 || new_id > 253 || old_id == new_id) return false;
   if (!this->scs_ping_(old_id)) {
     ESP_LOGW(TAG, "Cambio ID: il servo %d non risponde", old_id);
-    return;
+    return false;
   }
   if (this->scs_ping_(new_id)) {
     ESP_LOGW(TAG, "Cambio ID: l'ID %d e' gia' sul bus. Collega un servo alla volta!", new_id);
-    return;
+    return false;
   }
   this->scs_write8_(old_id, REG_LOCK, 0);
   this->scs_write8_(old_id, REG_ID, new_id, false);  // la risposta puo' arrivare col nuovo ID
   delay(20);
   this->scs_write8_(new_id, REG_LOCK, 1);
-  if (this->scs_ping_(new_id))
+  if (this->scs_ping_(new_id)) {
     ESP_LOGI(TAG, "Cambio ID: %d -> %d OK. Etichetta il servo!", old_id, new_id);
-  else
-    ESP_LOGE(TAG, "Cambio ID: il servo non risponde con l'ID %d", new_id);
+    return true;
+  }
+  ESP_LOGE(TAG, "Cambio ID: il servo non risponde con l'ID %d", new_id);
+  return false;
+}
+
+void Divisorio::goal_(uint8_t id, int pos, int speed) {
+  pos = pos < 0 ? 0 : (pos > 1023 ? 1023 : pos);
+  uint8_t d[6] = {(uint8_t) (pos >> 8), (uint8_t) pos, 0, 0, (uint8_t) (speed >> 8), (uint8_t) speed};
+  this->scs_write_(id, REG_GOAL, d, 6);
+}
+
+void Divisorio::set_auto_id(bool on) {
+  if (on && !this->has_bus_) return;
+  this->auto_id_ = on;
+  this->wiggle_step_ = 0;
+  if (on) {
+    this->frozen_ = true;
+    ESP_LOGI(TAG, "Assegnazione automatica ID: collega i servo nuovi uno alla volta. Prossimo ID: %d", this->next_id_);
+  } else {
+    ESP_LOGI(TAG, "Assegnazione automatica ID finita. Ultimo assegnato: %d", this->last_assigned_);
+    this->bus_state_ = BusState::BOOT_WAIT;  // riparto rileggendo chi c'e'
+    this->boot_at_ = millis();
+  }
+}
+
+void Divisorio::auto_id_step_() {
+  const uint32_t now = millis();
+  // movimento di conferma: 0 -> +30 gradi -> 0, senza bloccare il loop
+  if (this->wiggle_step_ > 0) {
+    if (now - this->auto_t_ < 450) return;
+    this->auto_t_ = now;
+    const int zero = this->angle_to_pos_(0), up = this->angle_to_pos_(30);
+    const int speed = (int) (120.0f / this->deg_per_step_);
+    if (this->wiggle_step_ == 1) this->goal_(this->wiggle_id_, up, speed);
+    else if (this->wiggle_step_ == 2) this->goal_(this->wiggle_id_, zero, speed);
+    this->wiggle_step_ = this->wiggle_step_ >= 3 ? 0 : this->wiggle_step_ + 1;
+    return;
+  }
+  if (now - this->auto_t_ < 300) return;
+  this->auto_t_ = now;
+  if (!this->scs_ping_(1)) return;  // nessun servo nuovo sul bus
+  while (this->next_id_ <= 253 && this->scs_ping_(this->next_id_)) {
+    ESP_LOGW(TAG, "ID %d gia' presente sul bus: lo salto", this->next_id_);
+    this->next_id_++;
+  }
+  if (this->next_id_ > 253) {
+    this->set_auto_id(false);
+    return;
+  }
+  const int id = this->next_id_;
+  if (!this->change_id(1, id)) return;  // riprovo al giro dopo
+  this->apply_safety(id);
+  this->scs_write8_(id, REG_TORQUE_EN, 1);
+  this->goal_(id, this->angle_to_pos_(0), (int) (120.0f / this->deg_per_step_));
+  this->last_assigned_ = id;
+  this->next_id_ = id + 1;
+  this->wiggle_id_ = id;
+  this->wiggle_step_ = 1;
+  ESP_LOGI(TAG, ">>> Servo %d pronto: etichettalo e collega il prossimo (sara' il %d)", id, this->next_id_);
 }
 
 void Divisorio::apply_safety(int id) {

@@ -50,7 +50,13 @@ class Divisorio : public Component, public uart::UARTDevice {
 
   // ---- messa in servizio / banco ----
   void start_scan(bool all_bauds = false);    // scansione ID 0..253 (non bloccante); all_bauds = prova tutti i baud
-  void change_id(int old_id, int new_id);     // UN servo alla volta sul bus
+  bool change_id(int old_id, int new_id);     // UN servo alla volta sul bus
+  // Assegnazione automatica: ogni servo nuovo (ID 1) che compare sul bus riceve next_id, protezioni e un movimento di conferma
+  void set_auto_id(bool on);
+  bool is_auto_id() const { return this->auto_id_; }
+  void set_next_id(int id) { this->next_id_ = id; }
+  int get_next_id() const { return this->next_id_; }
+  int get_last_assigned() const { return this->last_assigned_; }
   void apply_safety_all();                    // coppia max + protezioni su tutti i servo trovati
   void apply_safety(int id);
   void release_all();                         // coppia off su tutti (listelli liberi)
@@ -116,6 +122,8 @@ class Divisorio : public Component, public uart::UARTDevice {
   void bus_poll_();
   bool bus_diag_();
   void scan_step_();
+  void auto_id_step_();
+  void goal_(uint8_t id, int pos, int speed);
 
   bool has_bus_{false};
   BusState bus_state_{BusState::OFF};
@@ -134,6 +142,12 @@ class Divisorio : public Component, public uart::UARTDevice {
   int poll_idx_{0};
 
   bool scanning_{false};
+  bool auto_id_{false};
+  int next_id_{2};
+  int last_assigned_{0};
+  uint32_t auto_t_{0};
+  int wiggle_step_{0};
+  uint8_t wiggle_id_{0};
   bool scan_all_bauds_{false};
   int scan_baud_idx_{0};
   uint32_t rx_seen_{0};

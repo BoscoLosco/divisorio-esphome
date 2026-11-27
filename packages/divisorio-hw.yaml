@@ -105,6 +105,18 @@ number:
     on_value:
       - lambda: id(listelli).set_diag_id((int) x);
   - platform: template
+    name: "Prossimo ID"
+    id: prossimo_id
+    icon: mdi:numeric-positive-1
+    entity_category: config
+    min_value: 1
+    max_value: 253
+    step: 1
+    update_interval: 1s
+    lambda: return id(listelli).get_next_id();
+    set_action:
+      - lambda: id(listelli).set_next_id((int) x);
+  - platform: template
     name: "ID attuale"
     id: id_vecchio
     icon: mdi:numeric
@@ -206,6 +218,24 @@ sensor:
     accuracy_decimals: 0
     update_interval: 1s
     lambda: return id(listelli).fault_count();
+
+  - platform: template
+    name: "Ultimo ID assegnato"
+    icon: mdi:tag-check
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: return id(listelli).get_last_assigned();
+
+switch:
+  - platform: template
+    name: "Assegnazione automatica ID"
+    icon: mdi:tag-multiple
+    entity_category: config
+    lambda: return id(listelli).is_auto_id();
+    turn_on_action:
+      - lambda: id(listelli).set_auto_id(true);
+    turn_off_action:
+      - lambda: id(listelli).set_auto_id(false);
 
 text_sensor:
   - platform: template
